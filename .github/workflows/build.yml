@@ -4,43 +4,74 @@ name: Build Bun Dau Widget APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Bun Dau Widget
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout source
       - name: Checkout source
         uses: actions/checkout@v4
 
+      # 2. Extract ZIP source
       - name: Extract ZIP source
-        run: unzip -q BunDauWidget-source-fixed.zip
+        run: |
+          unzip -q BunDauWidget-source-fixed.zip
+          ls -la
 
-      - name: Setup Java
+      # 3. Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 4. Setup Android SDK (FIX)
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
-      - name: Install SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      # 5. Accept licenses and install SDK
+      - name: Install Android SDK
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      # 6. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        working-directory: BunDauWidget
-        run: gradle assembleDebug --no-daemon
+      # 7. Check project
+      - name: Check project
+        run: |
+          test -d BunDauWidget
+          test -f BunDauWidget/app/build.gradle -o -f BunDauWidget/app/build.gradle.kts
 
+      # 8. Build APK
+      - name: Build Debug APK
+        working-directory: BunDauWidget
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      # 9. Verify APK
+      - name: Verify APK
+        run: |
+          APK="BunDauWidget/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          ls -lh "$APK"
+
+      # 10. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: BunDauWidget-APK
           path: BunDauWidget/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
